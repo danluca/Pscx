@@ -94,7 +94,7 @@ Resolved packages: **104**.
 | [System.IO.Ports](https://www.nuget.org/packages/System.IO.Ports/10.0.5) | 10.0.5 | Transitive | MIT | Pscx, Pscx.Archive, Pscx.Core, Pscx.InternalTests, Pscx.Win, Pscx.WinAdmin |
 | [System.Management](https://www.nuget.org/packages/System.Management/10.0.5) | 10.0.5 | Transitive | MIT | Pscx, Pscx.Archive, Pscx.Core, Pscx.InternalTests, Pscx.Win, Pscx.WinAdmin |
 | [System.Management.Automation](https://www.nuget.org/packages/System.Management.Automation/7.6.4) | 7.6.4 | Transitive | MIT | Pscx, Pscx.Archive, Pscx.Core, Pscx.InternalTests, Pscx.Win, Pscx.WinAdmin |
-| [System.Net.Http.WinHttpHandler](https://www.nuget.org/packages/System.Net.Http.WinHttpHandler/10.0.5) | 10.0.5 | Transitive | MIT | Pscx, Pscx.Archive, Pscx.Core, Pscx.InternalTests, Pscx.Win, Pscx.WinAdmin |
+| [System.Net.Http.WinHttpHandler](https://www.nuget.org/packages/System.Net.Http.WinHttpHandler/10.0.16) | 10.0.16 | Direct or transitive | MIT | Pscx, Pscx.Archive, Pscx.Core, Pscx.InternalTests, Pscx.Win, Pscx.WinAdmin |
 | [System.Reflection.Context](https://www.nuget.org/packages/System.Reflection.Context/10.0.5) | 10.0.5 | Transitive | MIT | Pscx, Pscx.Archive, Pscx.Core, Pscx.InternalTests, Pscx.Win, Pscx.WinAdmin |
 | [System.Reflection.MetadataLoadContext](https://www.nuget.org/packages/System.Reflection.MetadataLoadContext/10.0.10) | 10.0.10 | Direct or transitive | MIT | Pscx.Win |
 | [System.Runtime.Caching](https://www.nuget.org/packages/System.Runtime.Caching/10.0.5) | 10.0.5 | Transitive | MIT | Pscx, Pscx.Archive, Pscx.Core, Pscx.InternalTests, Pscx.Win, Pscx.WinAdmin |
@@ -111,4 +111,4 @@ Resolved packages: **104**.
 | [System.Speech](https://www.nuget.org/packages/System.Speech/10.0.5) | 10.0.5 | Transitive | MIT | Pscx, Pscx.Archive, Pscx.Core, Pscx.InternalTests, Pscx.Win, Pscx.WinAdmin |
 | [System.Web.Services.Description](https://www.nuget.org/packages/System.Web.Services.Description/8.1.2) | 8.1.2 | Transitive | MIT | Pscx, Pscx.Archive, Pscx.Core, Pscx.InternalTests, Pscx.Win, Pscx.WinAdmin |
 | [System.Windows.Extensions](https://www.nuget.org/packages/System.Windows.Extensions/10.0.5) | 10.0.5 | Transitive | MIT | Pscx, Pscx.Archive, Pscx.Core, Pscx.InternalTests, Pscx.Win, Pscx.WinAdmin |
-| [YamlDotNet](https://www.nuget.org/packages/YamlDotNet/18.1.0) | 18.1.0 | Direct or transitive | MIT | Pscx, Pscx.InternalTests |
+| [YamlDotNet](https://www.nuget.org/packages/YamlDotNet/18.1.2) | 18.1.2 | Direct or transitive | MIT | Pscx, Pscx.InternalTests |

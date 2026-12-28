@@ -1,6 +1,5 @@
 @{
-    # This is the maintainer-approved Phase 5 command disposition. Module moves
-    # and removals remain implementation work and must follow the roadmap.
+    # This inventory tracks the Phase 5 disposition and later public commands.
     SchemaVersion = 1
     Status = 'Approved'
 
@@ -54,6 +53,7 @@
             'Get-ExecutionTime'
             'Get-FileVersionInfo'
             'Get-FileTail'
+            'Get-FileType'
             'Get-TextFileInfo'
             'Get-Parameter'
             'Get-PathVariable'
@@ -71,6 +71,7 @@
             'Remove-PathVariable'
             'RemoveAccelerator'
             'Resolve-ErrorRecord'
+            'Resolve-PhysicalPath'
             'Set-FileAttributes'
             'Set-FileTime'
             'Set-PathVariable'
@@ -86,6 +87,7 @@
         )
 
         RetainWindowsCore = @(
+            'Get-AppExecLinkTarget'
             'gsudo'
             'Invoke-Gsudo'
             'PscxLess'

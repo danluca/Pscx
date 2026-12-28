@@ -132,7 +132,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETCore.Platforms" Version="7.0.4" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" GeneratePathProperty="true" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" GeneratePathProperty="true" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Pscx.ico">
@@ -140,7 +140,7 @@
     </None>
   </ItemGroup>
   <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-      <!--Current version of YamlDotNet - 18.1.0 - does not have a net10.0 binary, only net8.0-->
+      <!--Package the .NET 8 assets selected for the .NET 10 module.-->
       <Copy SourceFiles="$(PkgYamlDotNet)/lib/net8.0/YamlDotNet.dll" DestinationFolder="$(TargetDir)" />
       <Copy SourceFiles="$(PkgYamlDotNet)/lib/net8.0/YamlDotNet.xml" DestinationFolder="$(TargetDir)" />
   </Target>

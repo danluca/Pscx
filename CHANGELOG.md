@@ -1,14 +1,26 @@
 # PowerShell Community Extensions Light Changelog
 
-## Unreleased
+## 4.0.2
+
+* Added `Get-AppExecLinkTarget` to read the executable path stored in a
+  Windows app execution alias.
+
+* Added `Resolve-PhysicalPath` for canonical filesystem paths and
+  `Get-FileType` for content-based file identification on Windows, Linux, and
+  macOS.
 
 * Updated the cryptography dependency override to 10.0.15, resolving the
   high-severity Xml and Pkcs audit failures. Builds now allow stable SDK 11
   through SDK roll-forward while retaining the .NET 10 target and PowerShell
   7.6 runtime baseline (#36).
+* Updated YamlDotNet to 18.1.2 to address CVE-2026-142212.
+* Updated the PowerShell SDK's WinHttpHandler dependency to 10.0.16 to
+  address CVE-2026-133287.
 * Fixed the guided updater masking GitHub HTTP 403/429 responses with an
   `HttpResponseHeaders` indexing error. Rate-limit failures now report the
   original status and the reset header when available.
+* Fixed `Set-ReadOnly` failing to set the read-only attribute and mishandling
+  filenames containing wildcard characters.
 
 ## 4.0.1 - October 5, 2026
 

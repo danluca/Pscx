@@ -34,7 +34,7 @@ The former `Review` commands are retained in their platform-appropriate core:
 The completed per-command value, output, naming, common-parameter, path, and
 help audit is maintained in
 [`PSCX_RETAINED_COMMAND_AUDIT.psd1`](PSCX_RETAINED_COMMAND_AUDIT.psd1). Packaged
-tests require it to cover all 75 retained commands exactly once and enforce its
+tests require it to cover every retained command exactly once and enforce its
 runtime metadata decisions.
 
 ## Phase 5.1 retained-core review
@@ -127,3 +127,8 @@ Repository static validation enforces these boundaries by checking the Windows
 assembly annotations, the reviewed native-interop exceptions, their platform
 guards, and the absence of Windows automation APIs from cross-platform
 PowerShell sources.
+
+The filesystem inspection commands use OS-specific filesystem calls from the
+core assembly. Windows provides final paths through file handles. Linux and
+macOS provide canonical paths and distinguish regular files from special
+entries before content is read.

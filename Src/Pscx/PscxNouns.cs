@@ -28,6 +28,8 @@ namespace Pscx
         // FileSystem
         public const string DriveInfo = "DriveInfo";
         public const string FileTime = "FileTime";
+        public const string FileType = "FileType";
+        public const string PhysicalPath = "PhysicalPath";
 
         // Formatting
         public const string Byte = "Byte";

@@ -22,6 +22,7 @@ namespace Pscx
         // NTFS
         public const string MountPoint = "MountPoint";
         public const string ReparsePoint = "ReparsePoint";
+        public const string AppExecLinkTarget = "AppExecLinkTarget";
         public const string Shortcut = "Shortcut";
         public const string ShortPath = "ShortPath";
         public const string OpticalDriveInfo = "OpticalDriveInfo";

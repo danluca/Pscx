@@ -20,7 +20,7 @@ dotnet package list `
 The dedicated dependency-audit workflow runs these commands for pull requests,
 pushes to `master`, a weekly schedule, and manual dispatches.
 
-## Current transitive override
+## Current dependency mitigations
 
 `Microsoft.PowerShell.SDK` 7.6.4 currently resolves
 `System.Security.Cryptography.Xml` 10.0.6, which has known high-severity
@@ -31,8 +31,15 @@ vulnerabilities. PSCX promotes that transitive dependency to an explicit
 denial-of-service advisories; 10.0.13 is the minimum patched version, and
 10.0.15 includes subsequent servicing updates.
 
-The override should be removed after a future PowerShell SDK dependency graph
-selects an equal or newer non-vulnerable version without it.
+The same projects explicitly reference `System.Net.Http.WinHttpHandler`
+10.0.16 to fix [CVE-2026-133287](https://github.com/advisories/GHSA-8965-ccpx-x224)
+in the version resolved by the PowerShell SDK.
+
+Each override can be removed after a future PowerShell SDK dependency graph
+selects an equal or newer non-vulnerable version on its own.
+
+The core module uses YamlDotNet 18.1.2, the first version that fixes
+[CVE-2026-142212](https://github.com/advisories/GHSA-r5w3-c3gf-w53h).
 
 ## Inventories
 
