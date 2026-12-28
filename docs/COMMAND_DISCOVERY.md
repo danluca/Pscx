@@ -37,6 +37,12 @@ differently between machines.
 
 ## Files, text, and line endings
 
+Identify files by their contents and inspect the detected media types:
+
+```powershell
+Get-FileType -Path ./downloads/* | Select-Object Path, Type, MimeType
+```
+
 Inspect text encoding and line endings before changing a file:
 
 ```powershell
@@ -78,6 +84,15 @@ Use `Push-EnvironmentBlock` and `Pop-EnvironmentBlock` to preserve and restore
 a process environment around a temporary operation.
 
 ## Navigation and filesystem structure
+
+Resolve an existing path through directory links and Windows junctions:
+
+```powershell
+Resolve-PhysicalPath -LiteralPath ./current/config.json
+```
+
+On Windows, use `Get-AppExecLinkTarget` to inspect the executable path stored
+in an app execution alias, such as `wt.exe` under `Microsoft/WindowsApps`.
 
 Enable the CD submodule to use `Set-PscxLocation` and its FIFO location stack.
 When enabled, PSCX deliberately replaces PowerShell's `cd` alias; disable that

@@ -45,8 +45,8 @@
         }
         @{
             Name = 'Filesystem inspection'
-            Commands = @('Add-DirectoryLength', 'Get-DriveInfo', 'Get-FileVersionInfo')
-            Differentiation = 'Adds directory sizes and exposes drive and executable-version metadata as objects.'
+            Commands = @('Add-DirectoryLength', 'Get-DriveInfo', 'Get-FileType', 'Get-FileVersionInfo', 'Resolve-PhysicalPath')
+            Differentiation = 'Reports directory sizes, drive information, content-based file types, executable versions, and absolute physical paths.'
         }
         @{
             Name = 'Filesystem compatibility conveniences'
@@ -105,8 +105,8 @@
         }
         @{
             Name = 'Windows storage integration'
-            Commands = @('Get-MountPoint', 'Get-OpticalDriveInfo', 'Get-ReparsePoint', 'Get-ShortPath', 'New-Junction', 'New-Shortcut', 'Remove-MountPoint', 'Remove-ReparsePoint', 'Set-VolumeLabel')
-            Differentiation = 'Exposes Windows mount, reparse-point, optical-media, short-path, shortcut, and volume-label APIs through PowerShell objects.'
+            Commands = @('Get-AppExecLinkTarget', 'Get-MountPoint', 'Get-OpticalDriveInfo', 'Get-ReparsePoint', 'Get-ShortPath', 'New-Junction', 'New-Shortcut', 'Remove-MountPoint', 'Remove-ReparsePoint', 'Set-VolumeLabel')
+            Differentiation = 'Exposes Windows mount, reparse-point, app execution alias, optical-media, short-path, shortcut, and volume-label APIs to PowerShell.'
         }
         @{
             Name = 'Windows security'
@@ -148,10 +148,12 @@
         'Format-Byte' = 'System.String intended for display.'
         'Format-Xml' = 'System.String containing formatted XML.'
         'Get-DriveInfo' = 'System.IO.DriveInfo.'
+        'Get-AppExecLinkTarget' = 'System.String containing the executable path stored in each app execution alias.'
         'Get-EnvironmentBlock' = 'Pscx.EnvironmentBlock.EnvironmentFrame.'
         'Get-ExecutionTime' = 'Pscx.Commands.Modules.Utility.ExecutionTimeInfo.'
         'Get-FileVersionInfo' = 'System.Diagnostics.FileVersionInfo.'
         'Get-FileTail' = 'System.String for each line returned by Get-Content.'
+        'Get-FileType' = 'Pscx.Commands.IO.FileTypeInfo for each inspected entry.'
         'Get-TextFileInfo' = 'Pscx.Commands.Text.TextFileInfo.'
         'Get-MountPoint' = 'Pscx.Win.Fwk.IO.Ntfs.LinkReparsePointInfo.'
         'Get-OpticalDriveInfo' = 'Pscx.Win.Commands.IO.ImageMastering.OpticalDriveInfo.'
@@ -185,6 +187,7 @@
         'Remove-ReparsePoint' = 'No success output.'
         'RemoveAccelerator' = 'No success output; missing names produce a warning.'
         'Resolve-ErrorRecord' = 'Pscx.ErrorRecordDetail by default, or System.String with AsText.'
+        'Resolve-PhysicalPath' = 'System.String containing each resolved physical filesystem path.'
         'Resolve-HResult' = 'System.String.'
         'Resolve-WindowsError' = 'System.String.'
         'Set-FileAttributes' = 'System.IO.FileSystemInfo only with PassThru.'

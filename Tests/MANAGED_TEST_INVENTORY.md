@@ -12,8 +12,8 @@ PowerShell session:
 - unit value objects and unit conversion;
 - encoding-name resolution;
 - binary parser positioning, strings, and bit primitives;
-- Windows dynamic database type generation and row mapping, conditionally
-  compiled only for `Full` builds.
+- Windows app execution alias parsing, dynamic database type generation, and
+  row mapping, conditionally compiled only for `Full` builds.
 
 The project must not depend on profiles, installed modules, user PATH, network
 services, Active Directory, SQL Server, or desktop state.

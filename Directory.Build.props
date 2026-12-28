@@ -4,7 +4,7 @@
       The maintainer controls this semantic version. Build systems may add a
       CI prerelease/build identity, but must not rewrite this value.
     -->
-    <PscxVersionPrefix>4.0.1</PscxVersionPrefix>
+    <PscxVersionPrefix>4.0.2</PscxVersionPrefix>
     <PscxVersionCore>$([System.Text.RegularExpressions.Regex]::Match('$(PscxVersionPrefix)', '^\d+\.\d+\.\d+').Value)</PscxVersionCore>
     <PowerShellMinimumVersion>7.6.0</PowerShellMinimumVersion>
     <PowerShellSdkVersion>7.6.4</PowerShellSdkVersion>
@@ -25,7 +25,9 @@
     <NuGetAuditLevel>high</NuGetAuditLevel>
     <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
     <SystemSecurityCryptographyXmlVersion
-      Condition="'$(SystemSecurityCryptographyXmlVersion)' == ''">10.0.10</SystemSecurityCryptographyXmlVersion>
+      Condition="'$(SystemSecurityCryptographyXmlVersion)' == ''">10.0.15</SystemSecurityCryptographyXmlVersion>
+    <SystemNetHttpWinHttpHandlerVersion
+      Condition="'$(SystemNetHttpWinHttpHandlerVersion)' == ''">10.0.16</SystemNetHttpWinHttpHandlerVersion>
   </PropertyGroup>
 
   <ItemGroup Condition="
@@ -37,11 +39,17 @@
       '$(MSBuildProjectName)' == 'Pscx.Win'">
     <!--
       Microsoft.PowerShell.SDK 7.6.4 resolves the vulnerable 10.0.6 version
-      transitively. Keep this explicit override until the SDK dependency graph
+      transitively. Xml 10.0.15 also raises Pkcs to 10.0.15, fixing the high
+      severity advisories affecting both packages through 10.0.12.
+      Keep this explicit override until the SDK dependency graph
       selects a non-vulnerable version on its own.
     -->
     <PackageReference
       Include="System.Security.Cryptography.Xml"
       Version="$(SystemSecurityCryptographyXmlVersion)" />
+    <!-- Override the SDK's transitive WinHttpHandler reference for CVE-2026-133287. -->
+    <PackageReference
+      Include="System.Net.Http.WinHttpHandler"
+      Version="$(SystemNetHttpWinHttpHandlerVersion)" />
   </ItemGroup>
 </Project>

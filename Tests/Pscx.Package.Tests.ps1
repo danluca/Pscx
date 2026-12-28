@@ -51,6 +51,173 @@ AfterAll {
     }
 }
 
+Describe 'Filesystem inspection commands' {
+    It 'skips ordinary files and junctions when inspecting Windows app execution aliases' -Skip:($BuildScope -ne 'Full') {
+        $root = Join-Path $script:temporaryRoot 'app-execution-aliases'
+        $target = Join-Path $root 'target'
+        $null = New-Item -ItemType Directory -Path $target -Force
+        $file = Join-Path $root '[ordinary].exe'
+        [IO.File]::WriteAllText($file, 'ordinary file')
+        $junction = Join-Path $root 'junction'
+        $null = New-Item -ItemType Junction -Path $junction -Target $target
+        try {
+            @(Get-AppExecLinkTarget -LiteralPath @($file, $junction) -ErrorAction Stop) |
+                Should -HaveCount 0
+            @(Get-Item -LiteralPath $file | Get-AppExecLinkTarget -ErrorAction Stop) |
+                Should -HaveCount 0
+            @(Get-AppExecLinkTarget -Path (Join-Path $root '*.exe') -ErrorAction Stop) |
+                Should -HaveCount 0
+            { Get-AppExecLinkTarget -LiteralPath (Join-Path $root 'missing.exe') -ErrorAction Stop } |
+                Should -Throw
+        }
+        finally {
+            [IO.Directory]::Delete($junction)
+        }
+    }
+
+    It 'resolves relative paths, wildcard matches, and literal names on a filesystem PSDrive' {
+        $root = Join-Path $script:temporaryRoot 'physical-paths'
+        $null = New-Item -ItemType Directory -Path $root
+        $literal = Join-Path $root '[literal].txt'
+        [IO.File]::WriteAllText($literal, 'literal')
+        [IO.File]::WriteAllText((Join-Path $root 'plain.txt'), 'plain')
+        $physicalRoot = Resolve-PhysicalPath -LiteralPath $root
+        $null = New-PSDrive -Name PscxInspection -PSProvider FileSystem -Root $root
+        Push-Location PscxInspection:
+        try {
+            Resolve-PhysicalPath -LiteralPath './[literal].txt' |
+                Should -Be (Join-Path $physicalRoot '[literal].txt')
+            @(Resolve-PhysicalPath -Path '*.txt') | Should -HaveCount 2
+            @(Resolve-PhysicalPath -Path 'FileSystem::*.txt') | Should -HaveCount 2
+            Resolve-PhysicalPath -LiteralPath 'Microsoft.PowerShell.Core\FileSystem::..' |
+                Should -Be (Split-Path -Parent $physicalRoot)
+            Get-Item -LiteralPath 'PscxInspection:/[literal].txt' | Resolve-PhysicalPath |
+                Should -Be (Join-Path $physicalRoot '[literal].txt')
+        }
+        finally {
+            Pop-Location
+            Remove-PSDrive -Name PscxInspection
+        }
+    }
+
+    It 'follows linked directories before processing dot components and classifies the link itself' {
+        $root = Join-Path $script:temporaryRoot 'linked-paths'
+        $target = Join-Path $root 'physical/child'
+        $null = New-Item -ItemType Directory -Path $target -Force
+        $parent = Split-Path -Parent $target
+        [IO.File]::WriteAllText((Join-Path $target 'inside.txt'), 'inside')
+        [IO.File]::WriteAllText((Join-Path $parent 'parent.txt'), 'parent')
+        $link = Join-Path $root 'current'
+        if ($IsWindows) {
+            $null = New-Item -ItemType Junction -Path $link -Target $target
+        }
+        else {
+            $null = [IO.Directory]::CreateSymbolicLink($link, 'physical/child')
+        }
+        try {
+            Resolve-PhysicalPath -LiteralPath $link | Should -Be (Resolve-PhysicalPath -LiteralPath $target)
+            Resolve-PhysicalPath -LiteralPath "$link/inside.txt" |
+                Should -Be (Resolve-PhysicalPath -LiteralPath (Join-Path $target 'inside.txt'))
+            Resolve-PhysicalPath -LiteralPath "$link/../parent.txt" |
+                Should -Be (Resolve-PhysicalPath -LiteralPath (Join-Path $parent 'parent.txt'))
+            Resolve-PhysicalPath -Path "$root/cur*/../par*.txt" |
+                Should -Be (Resolve-PhysicalPath -LiteralPath (Join-Path $parent 'parent.txt'))
+            $entry = Get-FileType -LiteralPath $link
+            $entry.MimeType | Should -Be 'inode/symlink'
+            $entry.LinkTarget | Should -Not -BeNullOrEmpty
+
+            [IO.File]::Delete((Join-Path $target 'inside.txt'))
+            [IO.Directory]::Delete($target)
+            { Resolve-PhysicalPath -LiteralPath $link -ErrorAction Stop } |
+                Should -Throw -ErrorId 'PhysicalPathResolutionFailed,*'
+            (Get-FileType -LiteralPath $link).MimeType | Should -Be 'inode/symlink'
+        }
+        finally {
+            if ($IsWindows) {
+                [IO.Directory]::Delete($link)
+            }
+            else {
+                # The target may be gone, so unlink the symlink itself.
+                [IO.File]::Delete($link)
+            }
+        }
+    }
+
+    It 'reports a bad path and continues with the remaining inputs' {
+        $root = $script:temporaryRoot
+        $file = Join-Path $root 'inspection-continuation.txt'
+        [IO.File]::WriteAllText($file, 'text')
+        $arguments = @{
+            LiteralPath = @("$file/..", $file)
+            ErrorAction = 'SilentlyContinue'
+            ErrorVariable = 'resolutionErrors'
+        }
+        $result = Resolve-PhysicalPath @arguments
+        $result | Should -Be (Resolve-PhysicalPath -LiteralPath $file)
+        $resolutionErrors | Should -HaveCount 1
+        $resolutionErrors[0].CategoryInfo.Category | Should -Be 'ObjectNotFound'
+
+        foreach ($command in 'Resolve-PhysicalPath', 'Get-FileType') {
+            { & $command -LiteralPath 'Variable:/PscxInspection' -ErrorAction Stop } |
+                Should -Throw
+        }
+    }
+
+    It 'identifies content independently of extensions and returns structured pipeline results' {
+        $root = Join-Path $script:temporaryRoot 'file-types'
+        $null = New-Item -ItemType Directory -Path $root
+        $png = Join-Path $root '[image].txt'
+        [IO.File]::WriteAllBytes($png, [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+        [IO.File]::WriteAllText((Join-Path $root 'text.png'), 'plain text')
+        [IO.File]::WriteAllText((Join-Path $root 'wide.data'), 'encoded text', [Text.Encoding]::BigEndianUnicode)
+        [IO.File]::WriteAllBytes((Join-Path $root 'empty.data'), [byte[]]@())
+        [IO.File]::WriteAllBytes((Join-Path $root 'binary.txt'), [byte[]](1, 0, 255))
+
+        $types = @{}
+        Get-ChildItem -LiteralPath $root | Get-FileType | ForEach-Object {
+            $types[[IO.Path]::GetFileName($_.Path)] = $_
+        }
+        $types.Count | Should -Be 5
+        $types['[image].txt'].MimeType | Should -Be 'image/png'
+        $types['text.png'].MimeType | Should -Be 'text/plain'
+        $types['text.png'].Encoding | Should -Be 'ASCII'
+        $types['wide.data'].Encoding | Should -Be 'UTF-16BE'
+        $types['empty.data'].Type | Should -Be 'Empty'
+        $types['binary.txt'].Type | Should -Be 'Binary data'
+        (Get-FileType -LiteralPath $root).MimeType | Should -Be 'inode/directory'
+        (Get-FileType -Path "$root/*.png").Encoding | Should -Be 'ASCII'
+    }
+
+    It 'handles a UTF-8 character that crosses the sample boundary' {
+        $path = Join-Path $script:temporaryRoot 'sample-boundary.txt'
+        $text = ('a' * 8189) + [char]0x00E9 + [char]0x2603
+        [IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))
+        (Get-FileType -LiteralPath $path).Encoding | Should -Be 'UTF-8'
+    }
+
+    It 'classifies Unix FIFOs without opening them' -Skip:$IsWindows {
+        $path = Join-Path $script:temporaryRoot 'inspection-fifo'
+        mkfifo $path
+        $LASTEXITCODE | Should -Be 0
+        (Get-FileType -LiteralPath $path).MimeType | Should -Be 'inode/fifo'
+    }
+
+    It 'follows Unix file symlinks and reports circular links' -Skip:$IsWindows {
+        $root = Join-Path $script:temporaryRoot 'unix-file-links'
+        $null = New-Item -ItemType Directory -Path $root
+        $target = Join-Path $root 'actual.txt'
+        $link = Join-Path $root 'alias.txt'
+        $loop = Join-Path $root 'loop'
+        [IO.File]::WriteAllText($target, 'text')
+        $null = [IO.File]::CreateSymbolicLink($link, 'actual.txt')
+        $null = [IO.File]::CreateSymbolicLink($loop, 'loop')
+        Resolve-PhysicalPath -LiteralPath $link | Should -Be (Resolve-PhysicalPath -LiteralPath $target)
+        (Get-FileType -LiteralPath $link).LinkTarget | Should -Be 'actual.txt'
+        { Resolve-PhysicalPath -LiteralPath $loop -ErrorAction Stop } |
+            Should -Throw -ErrorId 'PhysicalPathResolutionFailed,*'
+    }
+}
+
 Describe 'Packaged PSCX module contract' {
     It 'has a valid root manifest' {
         $script:manifest | Should -Not -BeNullOrEmpty
@@ -812,6 +979,61 @@ Describe 'Representative public command behavior' {
         @(Get-FileTail -LiteralPath $path -Count 2) | Should -Be @('three', 'four')
     }
 
+    It 'sets ReadOnly on a literal filename, preserves other flags, and passes through the file' {
+        $path = Join-Path $script:temporaryRoot 'readonly-[literal].txt'
+        [IO.File]::WriteAllText($path, 'fixture')
+        $attributes = [IO.File]::GetAttributes($path)
+        if ($IsWindows) {
+            $attributes = [IO.FileAttributes]::Archive -bor [IO.FileAttributes]::Hidden
+            [IO.File]::SetAttributes($path, $attributes)
+        }
+        try {
+            $result = Set-ReadOnly -LiteralPath $path -PassThru -ErrorAction Stop
+            $result | Should -BeOfType ([IO.FileInfo])
+            $result.FullName | Should -Be $path
+            $result.IsReadOnly | Should -BeTrue
+            $actual = [IO.File]::GetAttributes($path)
+            $actual.HasFlag([IO.FileAttributes]::ReadOnly) | Should -BeTrue
+            if ($IsWindows) {
+                $actual.HasFlag($attributes) | Should -BeTrue
+            }
+        }
+        finally {
+            [IO.File]::SetAttributes($path, $attributes)
+        }
+    }
+
+    It 'honors ReadOnly WhatIf and only changes files matched by Path' {
+        $root = Join-Path $script:temporaryRoot 'readonly-wildcards'
+        $null = New-Item -ItemType Directory -Path $root
+        $paths = @(
+            (Join-Path $root 'matched-[one].txt')
+            (Join-Path $root 'matched-two.txt')
+            (Join-Path $root 'other.txt')
+        )
+        foreach ($path in $paths) {
+            [IO.File]::WriteAllText($path, 'fixture')
+        }
+        $pattern = Join-Path $root 'matched-*.txt'
+        try {
+            Set-ReadOnly -Path $pattern -WhatIf -ErrorAction Stop
+            foreach ($path in $paths) {
+                [IO.FileInfo]::new($path).IsReadOnly | Should -BeFalse
+            }
+
+            Set-ReadOnly -Path $pattern -ErrorAction Stop
+            [IO.FileInfo]::new($paths[0]).IsReadOnly | Should -BeTrue
+            [IO.FileInfo]::new($paths[1]).IsReadOnly | Should -BeTrue
+            [IO.FileInfo]::new($paths[2]).IsReadOnly | Should -BeFalse
+        }
+        finally {
+            foreach ($path in $paths) {
+                $item = [IO.FileInfo]::new($path)
+                $item.IsReadOnly = $false
+            }
+        }
+    }
+
     It 'honors WhatIf for the link compatibility wrappers' {
         $target = Join-Path $script:temporaryRoot 'whatif-target.txt'
         Set-Content -LiteralPath $target -Value 'linked content'
@@ -1324,8 +1546,8 @@ Describe 'Optional feature imports' {
 # SIG # Begin signature block
 # MIInmgYJKoZIhvcNAQcCoIInizCCJ4cCAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDsKxd86lRE10z0
-# woZU09+QVRt0dp0sCdvnoOfDNWj3EKCCIHEwggWNMIIEdaADAgECAhAOmxiO+dAt
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCz/7WIk4swlaAY
+# VmZRq9Y/d5oxsGC+1YYOvYNtAC4b76CCIHEwggWNMIIEdaADAgECAhAOmxiO+dAt
 # 5+/bUOIIQBhaMA0GCSqGSIb3DQEBDAUAMGUxCzAJBgNVBAYTAlVTMRUwEwYDVQQK
 # EwxEaWdpQ2VydCBJbmMxGTAXBgNVBAsTEHd3dy5kaWdpY2VydC5jb20xJDAiBgNV
 # BAMTG0RpZ2lDZXJ0IEFzc3VyZWQgSUQgUm9vdCBDQTAeFw0yMjA4MDEwMDAwMDBa
@@ -1504,34 +1726,34 @@ Describe 'Optional feature imports' {
 # cyBDb2RlIFJTQSBDQTEiMCAGCSqGSIb3DQEJARYTZGFubHVjYUBjb21jYXN0Lm5l
 # dAIIBtflh7Az5TYwDQYJYIZIAWUDBAIBBQCggYQwGAYKKwYBBAGCNwIBDDEKMAig
 # AoAAoQKAADAZBgkqhkiG9w0BCQMxDAYKKwYBBAGCNwIBBDAcBgorBgEEAYI3AgEL
-# MQ4wDAYKKwYBBAGCNwIBFjAvBgkqhkiG9w0BCQQxIgQgYZHMzgHdtC9lBHZxfU/H
-# 4cWj6hTWPIDfja3FsHvqHMwwDQYJKoZIhvcNAQEBBQAEggIAmkBVww4HA9Hc+qPF
-# 8h2qkbAHPuI5TT7zDBIIKBuUSn9OW+z6Jycn2pR5vMuekBPYDhDaEYdjJuV9yWB9
-# s1RJVDYkx4ZSh0cnk4BvhvufG0/t6G1fJK91LuFd25pehFCa3a4Eb2BmCvwIVeRG
-# UGdqSskNYfTjKye480+P8i+kJHmrrOFCxzhZx+fwJ8AIqwxD2dhsxRz8FlvfRTyC
-# Lxkx15n98KVMlu9M+cStI71JJH/4B/on10S0CxWqKjhzLZfVhL3Re/QK5uVh4mf2
-# nD28tLVG6V1WaA2j9aerJDPYH3yGmLC3c2hDoLxcddRB8NXBpuXa4cgrypGSNbER
-# +GKq648pK/5M72DXi+94z0deHUCEJMagedhyIAf06ZJ86UL+lb4giQdsYernwZYY
-# QlG7YzB4tLUj3RKzLu/InSr5zE5xlZLXVOBvxbI3k9zePQ1zQhRlBftOAm8Qk36e
-# dTBFqBfVjxcVPBX0w6zWnS25WlB/QF9xTH87HLhQPkkbRqK4w0/3Q5i5RHu523KI
-# 9F2ktYNT1q90ouLbmx2p3aOApr5wU8UHbcjUC1rz89I5xkpckqwM14Y5brTvSQGQ
-# fMh1rHVsnHgGYqAz/zl1+b46S1nTAth2ZRiF2i3lmt3KhrIjO3rBKD2eEzkL+vje
-# nYGv6IhiParOXuGHo1z6KI+/SjGhggMmMIIDIgYJKoZIhvcNAQkGMYIDEzCCAw8C
+# MQ4wDAYKKwYBBAGCNwIBFjAvBgkqhkiG9w0BCQQxIgQgiLbhIaum2kTkHWBIia1v
+# d6ID/A0nnaCgjwbU3Oq8JoswDQYJKoZIhvcNAQEBBQAEggIAWNWULLMqkAzKy4I6
+# 070yHIG5Jo2q+b2eOnFWPXZAc7wivFsPrQa7YfI47r1oquJPHFY2kbnERJ9fVupX
+# atStDIVL/w5kZmxY/r8RiXOH/kmktdYGodITwsL833LJ6NpV88N6flEhUeWq7dcr
+# vYv0KntgT4MWG2Z/U+Pz1khEriHIbPYLTDTB7Wjl+9bTA2nSbXFSq5n2J5CfUfhw
+# 2LtSe7GZruUqXT4GBmJlqpVR9iMAmR16z/CpFYteNH/AUlokL9DBmkBRQ2MuKdvu
+# dPvWZczBJta6xGk+EXkAX3YWAEMxR3MDjLyzRVVamz5bdZVcCPM1qaDwyWJ1mtMn
+# xVdexAGldgHi6zdzRRI0w7xizq0IQBuwlbtXCSXgMjmTKEtnfXnBCjGQUxedwgU8
+# g1+wHj0L+2q0O7MFbjIqlbWdvKhPDD1/OQC9DUHvo9XCd9REd96EpxcRTUcH22Ky
+# reD2YJyvH3zYcxMPXJEUXa4at6fpqJpLA6vLubVISKDQv7eauXJv9WRYywZVlphZ
+# kem4PfAQ1n3ZFjevSW+0vP8kfvttPPhAmD0FwvzBdP03GdLTlw2WsxmPy/0Dn9S7
+# 489OaZyLfuMttrHEpjzf9ihgOOlh79GJvV4H02dAaGBmPmFZJ/JpJlEzgqzNJTq/
+# AJmuMP2lpPYSLIM/bWF/XUYJGlmhggMmMIIDIgYJKoZIhvcNAQkGMYIDEzCCAw8C
 # AQEwfTBpMQswCQYDVQQGEwJVUzEXMBUGA1UEChMORGlnaUNlcnQsIEluYy4xQTA/
 # BgNVBAMTOERpZ2lDZXJ0IFRydXN0ZWQgRzQgVGltZVN0YW1waW5nIFJTQTQwOTYg
 # U0hBMjU2IDIwMjUgQ0ExAhAIT9wzT35FTtvDD4/5khg1MA0GCWCGSAFlAwQCAQUA
 # oGkwGAYJKoZIhvcNAQkDMQsGCSqGSIb3DQEHATAcBgkqhkiG9w0BCQUxDxcNMjYx
-# MDA2MDIwNjQ2WjAvBgkqhkiG9w0BCQQxIgQgYM9VC2tRl2KeaUtz/hAzjfZDVBEZ
-# glQvQiNS1z8TWIYwDQYJKoZIhvcNAQEBBQAEggIAdDUobWAJiwipMEkFwtJv+MpQ
-# JkKZNwgGyRAoHC2nmfIHp0f/D7iNKln8/JnfKqB+QS0i+og2L7d+nMDagByClj2Y
-# RurJQm6MilwuFz5exFSLgzro1+mDvryLDEHPIEo/y/8HRZwaaCsT2DFQQPeomRmV
-# 4dd+CdipDddg24+PKCphA1N0NGwisEge7jqszznGo7fXjYDlmCvucnvmteGbWlqS
-# U3CJk71O6T8aKUHydJQZksIKWmOwVfzkeq6wTr6lixGk216mGnBEtCBKGU4OEsxK
-# YQ5qYSIlgQTp+o/q1OtYRQi3o11EYGSgl7c1JTu7LNi3c5cYX6HWv2Tmqd4Q8zDd
-# MXJTytnDETa80mR/FXYRa8nIfpLVMGmwHn1vzVYyfX4Z6LJr2iceDF0j2CHc1+wv
-# Rer1HkzxeqsthTVB/EGkIvtHHhJLTn98Gp2ZsJ6WI5+rz566b89cawzzFX1KfuSm
-# nuzzuQ1ryX8khKSk1aaXVy5VvDT5VLj54t3R9o5i1VIm0yvAUeiEF8wwgIoK9whc
-# G3Efbc10nnw0M+QOfAL3KZkoYajc5dYAwr35ooxGsCYQWBKkHpWG8fBc3PGtXRJ9
-# wBZlNNorBtSU6H5XY9TUU4Ws3F7wxBnRarHlz3EcNm7k+ClCtKMeDTFzsQ9nwoTc
-# Cam5+HZoIG8SpD+uS9o=
+# MjI4MDMxMjI0WjAvBgkqhkiG9w0BCQQxIgQgIEmk+3bZFMthePxbxCZuPU+3Wvqu
+# nZeIp1IeaDFEen8wDQYJKoZIhvcNAQEBBQAEggIAivaPXj/JLFf6gh+1OVRyPUZ3
+# oT773YTMaXuh4sfhjc4hS0buH/cUc2A7taBHZUiP4DIDGG4GC8RBNKZn6CKLMZzn
+# 7f2+fKUXihKbXugkHeWrC9L05JAK+jGx0ZlN1vFMJP1tfnYs4u/+Q5Lf05vjfv7d
+# 9mJLgLnCTwnRP7tIAf+4dvtU0R1e8RZz026OJYXEbWVo1h4125i26EeR5Lp0bwPt
+# ZvjDjr24ffmVBjpB8DmSk4u1uzvekWGfyDdf1ntKyQ5lL9Bu84tZqCTpLdgGXKdp
+# pUd+df4BMT8ZeKo87O+JEtU48Ig8J7+u1q2lc0x02cBeRv/3gooRU3J2IV+87ENj
+# OwWNnkroj+OgdGPr2NklHql69T+H8milceX86l0gUvXaEoBfGXMryzdgWebdcntB
+# muYQ8Xx8T+HtbZUsn69fV56cxzntodXb74u2QR1dHRxutLbma4OSEIDX8PCusSO1
+# fgawKF01DJRy2BruD2HfS5ALWb4imLrvhHF8yEuAGIqwOeW4u64jD4pfXIxh4+jX
+# +0wzcz+vmbXHKKYVkRfmlTJMdP9WuKmw3r2hGkr9cjvAaHyqsYGEZ+fADz6HRgdS
+# fAdA4/kBChKWywGZpxgrJffxzqr2X4d/inAOQ3SEukQQ6DKs00M+J+pduCO9P/Vr
+# PIn1EnNdlUtrtNCLjsw=
 # SIG # End signature block

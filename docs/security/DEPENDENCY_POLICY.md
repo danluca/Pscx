@@ -20,15 +20,26 @@ dotnet package list `
 The dedicated dependency-audit workflow runs these commands for pull requests,
 pushes to `master`, a weekly schedule, and manual dispatches.
 
-## Current transitive override
+## Current dependency mitigations
 
 `Microsoft.PowerShell.SDK` 7.6.4 currently resolves
 `System.Security.Cryptography.Xml` 10.0.6, which has known high-severity
 vulnerabilities. PSCX promotes that transitive dependency to an explicit
-10.0.10 reference in the affected projects.
+10.0.15 reference in the affected projects. This also raises its transitive
+`System.Security.Cryptography.Pkcs` dependency to 10.0.15. Versions through
+10.0.12 of both packages are affected by the October 2026 high-severity
+denial-of-service advisories; 10.0.13 is the minimum patched version, and
+10.0.15 includes subsequent servicing updates.
 
-The override should be removed after a future PowerShell SDK dependency graph
-selects an equal or newer non-vulnerable version without it.
+The same projects explicitly reference `System.Net.Http.WinHttpHandler`
+10.0.16 to fix [CVE-2026-133287](https://github.com/advisories/GHSA-8965-ccpx-x224)
+in the version resolved by the PowerShell SDK.
+
+Each override can be removed after a future PowerShell SDK dependency graph
+selects an equal or newer non-vulnerable version on its own.
+
+The core module uses YamlDotNet 18.1.2, the first version that fixes
+[CVE-2026-142212](https://github.com/advisories/GHSA-r5w3-c3gf-w53h).
 
 ## Inventories
 
@@ -70,4 +81,6 @@ approval requirements.
 - [NuGet vulnerability warning and suppression guidance](https://learn.microsoft.com/nuget/reference/errors-and-warnings/nu1901-nu1904)
 - [Dependency-audit command reference](https://learn.microsoft.com/dotnet/core/tools/dotnet-package-list)
 - [Dependabot version-update configuration](https://docs.github.com/code-security/reference/supply-chain-security/dependabot-options-reference)
-- [`System.Security.Cryptography.Xml` 10.0.10 package metadata](https://www.nuget.org/packages/System.Security.Cryptography.Xml/10.0.10)
+- [`System.Security.Cryptography.Xml` 10.0.15 package metadata](https://www.nuget.org/packages/System.Security.Cryptography.Xml/10.0.15)
+- [Pkcs denial-of-service advisory](https://github.com/advisories/GHSA-846f-f764-76mx)
+- [Xml denial-of-service advisories](https://github.com/advisories/GHSA-7hqp-7c5m-4vq6), [CVE-2026-96959](https://github.com/advisories/GHSA-c399-9853-6jmj), and [CVE-2026-96958](https://github.com/advisories/GHSA-r955-8q5j-3h83)

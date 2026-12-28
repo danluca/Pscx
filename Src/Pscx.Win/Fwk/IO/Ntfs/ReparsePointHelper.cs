@@ -10,6 +10,7 @@ using Microsoft.Win32.SafeHandles;
 using Pscx.Win.Interop;
 using Pscx.Win.Interop.Security.Privileges;
 using System;
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -51,31 +52,76 @@ namespace Pscx.Win.Fwk.IO.Ntfs {
             return path;
         }
 
-        public static unsafe byte[] GetReparsePointData(string path) {
+        public static byte[] GetReparsePointData(string path) {
             if (Directory.Exists(path)) {
                 path = EnsurePathSlash(path);
             }
 
-            using (SafeHandle hReparsePoint = OpenReparsePoint(path, false)) {
-                if (hReparsePoint.IsInvalid) {
+            using SafeFileHandle handle = OpenReparsePoint(path, false);
+            return ReadReparsePointData(handle);
+        }
+
+        internal static string GetAppExecLinkTarget(string path)
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
+                return null;
+
+            // Read the alias itself with no data access or token privilege changes.
+            using SafeFileHandle handle = NativeMethods.CreateFile(
+                path, 0, NativeMethods.FileShare.ReadWrite | NativeMethods.FileShare.Delete,
+                IntPtr.Zero, NativeMethods.CreationDisposition.OpenExisting,
+                NativeMethods.FileAttributes.BackupSemantics | NativeMethods.FileAttributes.OpenReparsePoint,
+                IntPtr.Zero);
+            return ParseAppExecLinkTarget(ReadReparsePointData(handle));
+        }
+
+        private static unsafe byte[] ReadReparsePointData(SafeFileHandle handle)
+        {
+            if (handle.IsInvalid)
+                throw Marshal.GetExceptionForHR(Marshal.GetHRForLastWin32Error());
+
+            byte[] data = new byte[MAX_REPARSE_SIZE];
+            fixed (byte* buffer = data)
+            {
+                if (!UnsafeNativeMethods.DeviceIoControl(handle, UnsafeNativeMethods.FSCTL_GET_REPARSE_POINT,
+                    null, 0, buffer, MAX_REPARSE_SIZE, out uint bytesReturned, null))
+                {
                     throw Marshal.GetExceptionForHR(Marshal.GetHRForLastWin32Error());
                 }
 
-                byte[] bytes = new byte[MAX_REPARSE_SIZE];
-                uint bytesReturned = 0;
-
-                fixed (void* buffer = bytes) {
-                    if (!UnsafeNativeMethods.DeviceIoControl(hReparsePoint, UnsafeNativeMethods.FSCTL_GET_REPARSE_POINT, null, 0, buffer, MAX_REPARSE_SIZE, out bytesReturned, null)) {
-                        throw Marshal.GetExceptionForHR(Marshal.GetHRForLastWin32Error());
-                    }
-
-                }
-
-                byte[] trimmed = new byte[bytesReturned];
-                Buffer.BlockCopy(bytes, 0, trimmed, 0, (int)(bytesReturned));
-
-                return trimmed;
+                return data.AsSpan(0, checked((int)bytesReturned)).ToArray();
             }
+        }
+
+        internal static string ParseAppExecLinkTarget(ReadOnlySpan<byte> data)
+        {
+            const int headerSize = 8;
+            const int versionSize = sizeof(uint);
+            if (data.Length < headerSize)
+                throw new InvalidDataException("The reparse point header is incomplete.");
+            if (BinaryPrimitives.ReadUInt32LittleEndian(data) != AppExecLinkTag)
+                return null;
+
+            int dataLength = BinaryPrimitives.ReadUInt16LittleEndian(data[sizeof(uint)..]);
+            if (dataLength <= versionSize || dataLength > data.Length - headerSize || dataLength % 2 != 0)
+                throw new InvalidDataException("The app execution alias has an invalid reparse data length.");
+
+            // Skip the version and read the third NUL-terminated UTF-16 string,
+            // after the package and application identifiers.
+            ReadOnlySpan<char> fields = AppExecLinkEncoding.GetString(
+                data.Slice(headerSize + versionSize, dataLength - versionSize)).AsSpan();
+            for (int field = 0; field < 2; field++)
+            {
+                int end = fields.IndexOf('\0');
+                if (end < 0)
+                    throw new InvalidDataException("The app execution alias is missing an identifier.");
+                fields = fields[(end + 1)..];
+            }
+
+            int targetEnd = fields.IndexOf('\0');
+            if (targetEnd <= 0)
+                throw new InvalidDataException("The app execution alias has an incomplete executable target.");
+            return fields[..targetEnd].ToString();
         }
 
         public static unsafe ReparsePointInfo GetReparsePoint(string path) {
@@ -231,5 +277,7 @@ namespace Pscx.Win.Fwk.IO.Ntfs {
         private const int SYMLINK_REPARSE_DATA_BUFFER_HEADER_SIZE = 20;
         private const int MAX_REPARSE_SIZE = 0x4000;
         private const int WCHAR_SIZE = 2;
+        private const uint AppExecLinkTag = 0x8000001B;
+        private static readonly Encoding AppExecLinkEncoding = new UnicodeEncoding(false, false, true);
     }
 }
